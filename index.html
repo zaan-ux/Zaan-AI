@@ -2,122 +2,86 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Заан ИИ: Голосовой Ассистент</title>
-    <!-- Библиотека для сложных вычислений -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Заан ИИ</title>
     <script src="https://cdn.jsdelivr.net/npm/nerdamer@0.8.6/nerdamer.core.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/nerdamer@0.8.6/Algebra.min.js"></script>
     <style>
-        body { 
-            background: linear-gradient(135deg, #1a1a2e, #16213e); 
-            color: white; font-family: 'Segoe UI', sans-serif; 
-            display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; 
-        }
-        .orb { 
-            width: 150px; height: 150px; border-radius: 50%; 
-            background: radial-gradient(circle at 30% 30%, #4cc9f0, #4361ee); 
-            box-shadow: 0 0 50px rgba(67, 97, 238, 0.6); 
-            transition: transform 0.2s, box-shadow 0.2s; 
-            cursor: pointer; position: relative;
-        }
-        .orb.listening { animation: pulse 1.5s infinite; box-shadow: 0 0 80px rgba(247, 37, 133, 0.8); background: radial-gradient(circle, #f72585, #b5179e); }
-        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        :root { --bg: #101014; --chat-bg: #1c1c21; --user-msg: #2b2b36; --ai-msg: #2563eb; --text: #e2e8f0; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; height: 100vh; }
         
-        #chat-container { width: 90%; max-width: 500px; margin-top: 30px; background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; backdrop-filter: blur(10px); max-height: 300px; overflow-y: auto; }
-        .msg { margin-bottom: 10px; padding: 10px; border-radius: 8px; }
-        .user { background: rgba(255,255,255,0.2); text-align: right; }
-        .zaan { background: rgba(67, 97, 238, 0.3); text-align: left; border-left: 3px solid #4cc9f0; }
+        .app-container { width: 100%; max-width: 800px; background: var(--chat-bg); display: flex; flex-direction: column; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
         
-        button { margin-top: 20px; padding: 15px 40px; border: none; border-radius: 30px; background: white; color: #16213e; font-weight: bold; font-size: 16px; cursor: pointer; transition: 0.3s; }
-        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        /* Шапка */
+        header { padding: 20px; border-bottom: 1px solid #333; text-align: center; font-weight: bold; letter-spacing: 1px; }
+        
+        /* Область чата */
+        #chat-history { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        
+        .message { max-width: 80%; padding: 12px 18px; border-radius: 18px; line-height: 1.5; font-size: 15px; animation: fadeIn 0.3s ease; }
+        .user { align-self: flex-end; background: var(--user-msg); border-bottom-right-radius: 4px; }
+        .zaan { align-self: flex-start; background: var(--ai-msg); color: white; border-bottom-left-radius: 4px; }
+        
+        /* Поле ввода */
+        .input-area { padding: 20px; border-top: 1px solid #333; display: flex; gap: 10px; background: var(--chat-bg); }
+        input { flex: 1; padding: 15px; border-radius: 25px; border: 1px solid #444; background: #2a2a30; color: white; outline: none; font-size: 16px; }
+        button { padding: 0 25px; border-radius: 25px; border: none; background: white; color: black; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #ddd; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
 <body>
 
-<div class="orb" id="zaanOrb" onclick="toggleListening()"></div>
-<p style="opacity: 0.7; margin-top: 10px;">Нажми на сферу или скажи "Заан, слушай"</p>
-
-<div id="chat-container"></div>
+<div class="app-container">
+    <header>ЗААН ИИ</header>
+    <div id="chat-history">
+        <div class="message zaan">Привет! Я Заан. Пиши уравнения или вопросы — я помогу.</div>
+    </div>
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="Например: x^2 - 9 = 0" onkeypress="handleEnter(event)">
+        <button onclick="sendMessage()">➤</button>
+    </div>
+</div>
 
 <script>
-    // --- НАСТРОЙКИ ГОЛОСА ---
-    const synth = window.speechSynthesis;
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recognition;
-    let isListening = false;
+    const chatHistory = document.getElementById('chat-history');
+    const userInput = document.getElementById('userInput');
 
-    if (SpeechRecognition) {
-        recognition = new SpeechRecognition();
-        recognition.lang = 'ru-RU';
-        recognition.continuous = false;
-        
-        recognition.onstart = () => {
-            document.getElementById('zaanOrb').classList.add('listening');
-            isListening = true;
-        };
-        
-        recognition.onend = () => {
-            document.getElementById('zaanOrb').classList.remove('listening');
-            isListening = false;
-        };
+    function handleEnter(e) { if (e.key === 'Enter') sendMessage(); }
 
-        recognition.onresult = (event) => {
-            const text = event.results[0][0].transcript;
-            addMessage(text, 'user');
-            processCommand(text);
-        };
-    } else {
-        alert("Ваш браузер не поддерживает голосовое управление. Попробуйте Chrome.");
-    }
+    function sendMessage() {
+        const text = userInput.value.trim();
+        if (!text) return;
 
-    function toggleListening() {
-        if (isListening) recognition.stop();
-        else recognition.start();
-    }
+        addMessage(text, 'user');
+        userInput.value = '';
 
-    // --- МОЗГИ ЗААН ИИ ---
-    function processCommand(text) {
-        const lowerText = text.toLowerCase();
-        let response = "";
-
-        // 1. Математика
-        if (lowerText.includes("реши") || lowerText.match(/[0-9x+\-*/^=]/)) {
+        // Имитация задержки "мышления"
+        setTimeout(() => {
+            let response = "";
             try {
-                const eq = text.replace(/[^0-9x+\-*/^=.() ]/g, '');
-                const sol = nerdamer.solve(eq, 'x');
-                response = sol.length > 0 ? `Ответ: ${sol.toString()}` : "Не могу решить это уравнение.";
-            } catch (e) {
-                response = "Проверь правильность уравнения.";
+                if (text.includes('=')) {
+                    const solution = nerdamer.solve(text, 'x');
+                    response = solution.length > 0 ? `Решение: x = ${solution.toString()}` : "Корней не найдено.";
+                } else {
+                    // Простая эмуляция ответов на слова
+                    if (text.toLowerCase().includes("привет")) response = "Приветствую! Чем могу быть полезен?";
+                    else response = "Я пока специализируюсь на математике. Попробуй ввести уравнение.";
+                }
+            } catch (err) {
+                response = "Ошибка в синтаксисе. Проверь ввод.";
             }
-        } 
-        // 2. Приветствие и личность
-        else if (lowerText.includes("привет") || lowerText.includes("заан")) {
-            response = "Привет! Я Заан ИИ. Готова помочь с учебой или просто поболтать.";
-        }
-        // 3. Время
-        else if (lowerText.includes("время") || lowerText.includes("который час")) {
-            response = `Сейчас ${new Date().toLocaleTimeString('ru-RU')}.`;
-        }
-        // 4. Заглушка для поиска (в реальном проекте тут был бы fetch к API)
-        else {
-            response = "Я пока учусь, но скоро смогу ответить и на это. Попробуй решить уравнение!";
-        }
-
-        addMessage(response, 'zaan');
-        speak(response);
-    }
-
-    function speak(text) {
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'ru-RU';
-        utterance.rate = 1.1;
-        synth.speak(utterance);
+            addMessage(response, 'zaan');
+        }, 600);
     }
 
     function addMessage(text, sender) {
         const div = document.createElement('div');
-        div.className = `msg ${sender}`;
+        div.className = `message ${sender}`;
         div.innerText = text;
-        document.getElementById('chat-container').appendChild(div);
+        chatHistory.appendChild(div);
+        chatHistory.scrollTop = chatHistory.scrollHeight;
     }
 </script>
 
