@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Заан ИИ: Голосовой Ассистент</title>
+    <!-- Библиотека для сложных вычислений -->
+    <script src="https://cdn.jsdelivr.net/npm/nerdamer@0.8.6/nerdamer.core.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/nerdamer@0.8.6/Algebra.min.js"></script>
+    <style>
+        body { 
+            background: linear-gradient(135deg, #1a1a2e, #16213e); 
+            color: white; font-family: 'Segoe UI', sans-serif; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; 
+        }
+        .orb { 
+            width: 150px; height: 150px; border-radius: 50%; 
+            background: radial-gradient(circle at 30% 30%, #4cc9f0, #4361ee); 
+            box-shadow: 0 0 50px rgba(67, 97, 238, 0.6); 
+            transition: transform 0.2s, box-shadow 0.2s; 
+            cursor: pointer; position: relative;
+        }
+        .orb.listening { animation: pulse 1.5s infinite; box-shadow: 0 0 80px rgba(247, 37, 133, 0.8); background: radial-gradient(circle, #f72585, #b5179e); }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        
+        #chat-container { width: 90%; max-width: 500px; margin-top: 30px; background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; backdrop-filter: blur(10px); max-height: 300px; overflow-y: auto; }
+        .msg { margin-bottom: 10px; padding: 10px; border-radius: 8px; }
+        .user { background: rgba(255,255,255,0.2); text-align: right; }
+        .zaan { background: rgba(67, 97, 238, 0.3); text-align: left; border-left: 3px solid #4cc9f0; }
+        
+        button { margin-top: 20px; padding: 15px 40px; border: none; border-radius: 30px; background: white; color: #16213e; font-weight: bold; font-size: 16px; cursor: pointer; transition: 0.3s; }
+        button:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body>
+
+<div class="orb" id="zaanOrb" onclick="toggleListening()"></div>
+<p style="opacity: 0.7; margin-top: 10px;">Нажми на сферу или скажи "Заан, слушай"</p>
+
+<div id="chat-container"></div>
+
+<script>
+    // --- НАСТРОЙКИ ГОЛОСА ---
+    const synth = window.speechSynthesis;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition;
+    let isListening = false;
+
+    if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.lang = 'ru-RU';
+        recognition.continuous = false;
+        
+        recognition.onstart = () => {
+            document.getElementById('zaanOrb').classList.add('listening');
+            isListening = true;
+        };
+        
+        recognition.onend = () => {
+            document.getElementById('zaanOrb').classList.remove('listening');
+            isListening = false;
+        };
+
+        recognition.onresult = (event) => {
+            const text = event.results[0][0].transcript;
+            addMessage(text, 'user');
+            processCommand(text);
+        };
+    } else {
+        alert("Ваш браузер не поддерживает голосовое управление. Попробуйте Chrome.");
+    }
+
+    function toggleListening() {
+        if (isListening) recognition.stop();
+        else recognition.start();
+    }
+
+    // --- МОЗГИ ЗААН ИИ ---
+    function processCommand(text) {
+        const lowerText = text.toLowerCase();
+        let response = "";
+
+        // 1. Математика
+        if (lowerText.includes("реши") || lowerText.match(/[0-9x+\-*/^=]/)) {
+            try {
+                const eq = text.replace(/[^0-9x+\-*/^=.() ]/g, '');
+                const sol = nerdamer.solve(eq, 'x');
+                response = sol.length > 0 ? `Ответ: ${sol.toString()}` : "Не могу решить это уравнение.";
+            } catch (e) {
+                response = "Проверь правильность уравнения.";
+            }
+        } 
+        // 2. Приветствие и личность
+        else if (lowerText.includes("привет") || lowerText.includes("заан")) {
+            response = "Привет! Я Заан ИИ. Готова помочь с учебой или просто поболтать.";
+        }
+        // 3. Время
+        else if (lowerText.includes("время") || lowerText.includes("который час")) {
+            response = `Сейчас ${new Date().toLocaleTimeString('ru-RU')}.`;
+        }
+        // 4. Заглушка для поиска (в реальном проекте тут был бы fetch к API)
+        else {
+            response = "Я пока учусь, но скоро смогу ответить и на это. Попробуй решить уравнение!";
+        }
+
+        addMessage(response, 'zaan');
+        speak(response);
+    }
+
+    function speak(text) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'ru-RU';
+        utterance.rate = 1.1;
+        synth.speak(utterance);
+    }
+
+    function addMessage(text, sender) {
+        const div = document.createElement('div');
+        div.className = `msg ${sender}`;
+        div.innerText = text;
+        document.getElementById('chat-container').appendChild(div);
+    }
+</script>
+
+</body>
+</html>
